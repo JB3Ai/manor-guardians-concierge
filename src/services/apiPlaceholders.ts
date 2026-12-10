@@ -1,3 +1,4 @@
+import { PRICING_RATES, formatZarRate } from '../data/pricing';
 import { BRAND_NAME, WHATSAPP_BASE_URL } from '../data/services';
 import {
   ClientContactDetails,
@@ -122,10 +123,10 @@ export function sendWhatsAppQuoteSummary(
     addOns.push(`Airport Transfers (${quoteInput.airportTrips} trip(s))`);
   }
   if (quoteInput.includeWelcomeReset) {
-    addOns.push('Welcome Home Refresh (R600)');
+    addOns.push(`Welcome Home Refresh (${formatZarRate(PRICING_RATES.welcomeHomeResetFlatZar)})`);
   }
   if (quoteInput.includePreArrivalMaintenance) {
-    addOns.push('Pre-Arrival Power Wash / Maintenance (R850)');
+    addOns.push(`Pre-Arrival Power Wash / Maintenance (${formatZarRate(PRICING_RATES.preArrivalMaintenanceFlatZar)})`);
   }
   if (breakdown.conciergeDrivingSubtotal > 0) {
     addOns.push(

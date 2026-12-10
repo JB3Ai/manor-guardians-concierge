@@ -4,7 +4,7 @@ import {
   ResidenceOnboardingDossier,
   ResidencePortalSession,
 } from '../types/concierge';
-import { PRICING_RATES } from './pricing';
+import { formatZarRate, PRICING_RATES } from './pricing';
 
 export { PRICING_RATES } from './pricing';
 
@@ -34,8 +34,8 @@ export const BESPOKE_SERVICES: BespokeService[] = [
     indexNumber: '01',
     categoryLabel: 'Core Residence & Pet Care',
     title: '24/7 Live-In Presence or Daily Home Check-Ins',
-    priceLabel: 'R1,350',
-    billingUnit: 'per day (24/7) · R650/day drop-in',
+    priceLabel: formatZarRate(PRICING_RATES.vipDailyRateZar),
+    billingUnit: `per day (24/7) · ${formatZarRate(PRICING_RATES.dailyDropInRateZar)}/day drop-in`,
     summary:
       'Attentive care for your home and animals, whether you are flying abroad or staying home and simply want to offload December chores, pet walks, and hosting upkeep.',
     highlights: [
@@ -54,7 +54,7 @@ export const BESPOKE_SERVICES: BespokeService[] = [
     indexNumber: '02',
     categoryLabel: '“Welcome Home” Refresh',
     title: 'Fresh Pantry, Pressed Linen & Flower Arrangements',
-    priceLabel: 'R600',
+    priceLabel: formatZarRate(PRICING_RATES.welcomeHomeResetFlatZar),
     billingUnit: 'flat fee',
     summary:
       'Step through your front door, or prepare for visiting family, to a calm, spotless home with chilled essentials and fresh South African blooms already arranged.',
@@ -74,12 +74,12 @@ export const BESPOKE_SERVICES: BespokeService[] = [
     indexNumber: '03',
     categoryLabel: 'Trusted Chauffeur & Day Trips',
     title: 'Private Transport, School Runs & Curated Tours',
-    priceLabel: 'R450 airport · R1,200 day trip',
-    billingUnit: 'airport · R250/hr + R8/km on-demand',
+    priceLabel: `${formatZarRate(PRICING_RATES.airportTransferTripZar)} airport · ${formatZarRate(PRICING_RATES.dayTripPerTrip)} day trip`,
+    billingUnit: `· ${formatZarRate(PRICING_RATES.conciergeDrivingHourlyZar)}/hr + ${formatZarRate(PRICING_RATES.conciergeDrivingPerKmZar)}/km on-demand`,
     summary:
       'Safe, personally trusted Uber-style private transport for school runs, errands, and OR Tambo/Lanseria transfers, plus guided local day trips for kids or visiting family.',
     highlights: [
-      'Airport transfers (R450/trip) & reliable on-demand chauffeur rides',
+      `Airport transfers (${formatZarRate(PRICING_RATES.airportTransferTripZar)}/trip) & reliable on-demand chauffeur rides`,
       'Curated day trips: Cullinan Diamond Mine, Irene Farm & Acrobranch',
       'Heritage outings to Freedom Park & Voortrekker Monument',
     ],
@@ -125,7 +125,7 @@ export const BESPOKE_SERVICES: BespokeService[] = [
     indexNumber: '06',
     categoryLabel: 'Exterior & Home Upkeep',
     title: 'Pre-Arrival Power Wash & Minor Maintenance',
-    priceLabel: 'R850',
+    priceLabel: formatZarRate(PRICING_RATES.preArrivalMaintenanceFlatZar),
     billingUnit: 'flat project add-on',
     summary:
       'High-pressure travertine terrace and driveway wash, gutter clearing after Highveld storms, window detailing, and minor plumbing or handyman touch-ups.',

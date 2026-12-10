@@ -20,6 +20,7 @@ import {
   PRETORIA_SUBURBS,
   SPECIALIST_ON_REQUEST_SERVICES,
 } from '../data/services';
+import { PRICING_RATES, formatZarRate } from '../data/pricing';
 import { ConsultationRequestResult } from '../services/apiPlaceholders';
 import {
   calculateQuoteBreakdown,
@@ -59,14 +60,14 @@ const BASE_TIERS: Array<{
   {
     id: 'vip-24-7',
     title: '24/7 Live-In Residence & Pet Care',
-    rateLabel: 'R1,350 / day',
+    rateLabel: `${formatZarRate(PRICING_RATES.vipDailyRateZar)} / day`,
     description:
       'Continuous live-in presence, dog feeding/playtime, watering plants, bin collection, pool upkeep, and timed daily WhatsApp updates.',
   },
   {
     id: 'daily-drop-in',
     title: 'Daily Check-In Visits',
-    rateLabel: 'R650 / day',
+    rateLabel: `${formatZarRate(PRICING_RATES.dailyDropInRateZar)} / day`,
     description:
       'Morning & evening home visits for feeding, supervised playtime, municipal bin days, post collection, and pool/plant checks.',
   },
@@ -582,7 +583,7 @@ export function QuoteBookingSection({
                       Airport Drop-off / Pick-up Transfers
                     </span>
                     <span className="block text-xs text-[#121212]/65">
-                      Trusted private chauffeur to OR Tambo or Lanseria · R450 per trip
+                      Trusted private chauffeur to OR Tambo or Lanseria · {formatZarRate(PRICING_RATES.airportTransferTripZar)} per trip
                     </span>
                   </div>
 
@@ -630,7 +631,7 @@ export function QuoteBookingSection({
                       </span>
                     </div>
                     <span className="text-sm font-semibold text-[#8A6A2B] tabular-nums whitespace-nowrap">
-                      + R600
+                      + {formatZarRate(PRICING_RATES.welcomeHomeResetFlatZar)}
                     </span>
                   </div>
                 </label>
@@ -656,7 +657,7 @@ export function QuoteBookingSection({
                       </span>
                     </div>
                     <span className="text-sm font-semibold text-[#8A6A2B] tabular-nums whitespace-nowrap">
-                      + R850
+                      + {formatZarRate(PRICING_RATES.preArrivalMaintenanceFlatZar)}
                     </span>
                   </div>
                 </label>
@@ -688,7 +689,7 @@ export function QuoteBookingSection({
                       htmlFor="errand-hours"
                       className="block text-xs font-semibold tracking-wide text-[#121212]/80 mb-1.5"
                     >
-                      Chauffeur / Errands (R250/hr)
+                      Chauffeur / Errands ({formatZarRate(PRICING_RATES.conciergeDrivingHourlyZar)}/hr)
                     </label>
                     <input
                       id="errand-hours"
@@ -708,7 +709,7 @@ export function QuoteBookingSection({
                       htmlFor="errand-km"
                       className="block text-xs font-semibold tracking-wide text-[#121212]/80 mb-1.5"
                     >
-                      Est. Chauffeur km (R8/km)
+                      Est. Chauffeur km ({formatZarRate(PRICING_RATES.conciergeDrivingPerKmZar)}/km)
                     </label>
                     <input
                       id="errand-km"
@@ -990,7 +991,7 @@ export function QuoteBookingSection({
                   <div>
                     <dt className="text-[#FAF9F6]">Airport Drop-off / Pick-up</dt>
                     <dd className="text-xs text-[#FAF9F6]/60">
-                      {quoteInput.airportTrips} trip(s) × R450
+                      {quoteInput.airportTrips} trip(s) × {formatZarRate(PRICING_RATES.airportTransferTripZar)}
                     </dd>
                   </div>
                   <dd className="font-medium text-[#FAF9F6]">
@@ -1034,7 +1035,7 @@ export function QuoteBookingSection({
                   <div>
                     <dt className="text-[#FAF9F6]">Trusted Chauffeur &amp; Errands</dt>
                     <dd className="text-xs text-[#FAF9F6]/60">
-                      {quoteInput.errandHours} hr @ R250 + {quoteInput.errandKilometers} km @ R8
+                      {quoteInput.errandHours} hr @ {formatZarRate(PRICING_RATES.conciergeDrivingHourlyZar)} + {quoteInput.errandKilometers} km @ {formatZarRate(PRICING_RATES.conciergeDrivingPerKmZar)}
                     </dd>
                   </div>
                   <dd className="font-medium text-[#FAF9F6]">
@@ -1048,7 +1049,7 @@ export function QuoteBookingSection({
                   <div>
                     <dt className="text-[#FAF9F6]">Curated Day Trips &amp; Outings</dt>
                     <dd className="text-xs text-[#FAF9F6]/60">
-                      {quoteInput.selectedDayTrips.length} × R1,200 ·{' '}
+                      {quoteInput.selectedDayTrips.length} × {formatZarRate(PRICING_RATES.dayTripPerTrip)} ·{' '}
                       {quoteInput.selectedDayTrips.join(', ')}
                     </dd>
                   </div>

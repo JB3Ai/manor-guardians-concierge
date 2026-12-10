@@ -61,9 +61,12 @@ export function calculateQuoteBreakdown(input: QuoteInput): QuoteBreakdown {
     welcomeResetSubtotal +
     preArrivalMaintenanceSubtotal +
     conciergeDrivingSubtotal;
-  const estimatedTotal = subtotalBeforePeak + peakSurchargeSubtotal;
-  const indicativeDepositAmount = estimatedTotal * PRICING_RATES.depositPercentage;
-  const balanceOnCompletion = estimatedTotal - indicativeDepositAmount;
+  // Split the estimated total in cents so both payments add up exactly.
+  const totalCents = Math.round((subtotalBeforePeak + peakSurchargeSubtotal) * 100);
+  const depositCents = Math.round(totalCents * PRICING_RATES.depositPercentage);
+  const estimatedTotal = totalCents / 100;
+  const indicativeDepositAmount = depositCents / 100;
+  const balanceOnCompletion = (totalCents - depositCents) / 100;
 
   return {
     baseTier: input.baseTier,

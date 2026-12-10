@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, MessageCircle, Minus, Plus } from 'lucide-react';
 import { WHATSAPP_BASE_URL } from '../data/services';
 
-type FaqCategory = 'All' | 'Vetting & Booking' | 'Pet Compatibility' | 'Insurance & Security';
+type FaqCategory = 'All' | 'Vetting & Booking' | 'Pet Compatibility' | 'Home & Transport';
 
 interface FaqItem {
   id: string;
@@ -33,10 +33,10 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-insurance-liability',
     number: '03',
-    category: 'Insurance & Security',
-    question: 'What insurance coverage and security safeguards apply while you care for our home?',
+    category: 'Home & Transport',
+    question: 'What security arrangements do we agree on before a home stay?',
     answer:
-      'We carry dedicated public liability cover for our concierge and pet-care operations, and we ask every homeowner to confirm with their insurer that an invited, vetted live-in caretaker is noted under their existing buildings and contents policy (a standard free endorsement with most South African insurers). Before handover, we also provide SA ID copies for estate/boomed-area clearance, register our emergency contacts, and follow your exact armed-response password and alarm zone protocols.',
+      'Before handover, we provide SA ID copies for estate/boomed-area clearance, register our emergency contacts, and follow your exact armed-response password and alarm zone protocols.',
   },
   {
     id: 'faq-medication-storms',
@@ -66,10 +66,10 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-vehicle-chauffeur',
     number: '07',
-    category: 'Insurance & Security',
-    question: 'Is private chauffeur transport & airport transfer coverage insured and reliable?',
+    category: 'Home & Transport',
+    question: 'How do private chauffeur trips and airport pickups work?',
     answer:
-      'Yes. Every OR Tambo, Lanseria, school-run, or curated day-trip transfer is driven personally by our vetted family team, never outsourced to unknown ride-share drivers. We track flight arrivals in real time, confirm every pickup via WhatsApp, and maintain full passenger and vehicle cover.',
+      'Every OR Tambo, Lanseria, school-run, or curated day-trip transfer is driven personally by our vetted family team, never outsourced to unknown ride-share drivers. We track flight arrivals in real time, confirm every pickup via WhatsApp.',
   },
   {
     id: 'faq-boundary-coverage',
@@ -85,7 +85,7 @@ const CATEGORIES: FaqCategory[] = [
   'All',
   'Vetting & Booking',
   'Pet Compatibility',
-  'Insurance & Security',
+  'Home & Transport',
 ];
 
 interface FaqSectionProps {
@@ -127,11 +127,11 @@ export function FaqSection({ onRequestConsultation }: FaqSectionProps) {
                   textWrap: 'balance',
                 }}
               >
-                Vetting, Pet Compatibility &amp; Insurance Clarity
+                Vetting, Pet Compatibility &amp; Home Security
               </h2>
               <p className="text-sm text-[#121212]/70 leading-relaxed">
                 Straightforward answers on how we protect your home, introduce ourselves to your
-                animals, and structure coverage across Pretoria East.
+                animals, and arrange transport across Pretoria East.
               </p>
             </div>
 
