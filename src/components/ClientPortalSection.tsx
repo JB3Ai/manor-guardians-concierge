@@ -8,9 +8,8 @@ import {
   PortalDailyUpdate,
   ResidenceOnboardingDossier,
   ResidencePortalData,
-  StayBillingLedger,
 } from '../types/concierge';
-import { fetchClientPortalSession } from '../services/conciergeApi';
+import { fetchClientPortalSession, formatZar } from '../services/conciergeApi';
 import {
   TeamAdminSession,
   getTeamAdminSession,
@@ -37,6 +36,7 @@ export function ClientPortalSection({
 }: ClientPortalSectionProps) {
   const [activeTab, setActiveTab] = useState<ClientPortalTab>(initialTab);
   const [referenceCode, setReferenceCode] = useState('');
+  const [selectedStay, setSelectedStay] = useState('');
   const [portalToken, setPortalToken] = useState('');
   const [portalData, setPortalData] = useState<ResidencePortalData | null>(null);
   const [isPortalAccessRequested, setIsPortalAccessRequested] = useState(false);
@@ -47,14 +47,7 @@ export function ClientPortalSection({
   const [teamError, setTeamError] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [dossier, setDossier] = useState<ResidenceOnboardingDossier>(DEFAULT_ONBOARDING_DOSSIER);
-  const [updates, setUpdates] = useState<PortalDailyUpdate[]>([]);
-  const [billing, setBilling] = useState<StayBillingLedger>({
-    referenceCode: '',
-    totalBookingQuotedZar: 0,
-    initialDepositPaidZar: 0,
-    remainingStayBalanceZar: 0,
-    incidentals: [],
-  });
+  const requestedStay = (selectedStay || referenceCode).trim().toUpperCase();
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -81,7 +74,7 @@ export function ClientPortalSection({
     setIsLoadingPortal(true);
     setPortalError('');
     void fetchClientPortalSession(
-      referenceCode,
+      requestedStay,
       portalToken || undefined,
       teamSession?.access_token
     )
@@ -89,12 +82,10 @@ export function ClientPortalSection({
         if (!active) return;
         setPortalData(data);
         setDossier(data.dossier);
-        setUpdates(data.session.updates);
-        setBilling(data.session.billing);
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setPortalData(null);
+        if (!selectedStay) setPortalData(null);
         setPortalError(
           error instanceof Error ? error.message : 'The client portal could not be loaded.'
         );
@@ -105,7 +96,7 @@ export function ClientPortalSection({
     return () => {
       active = false;
     };
-  }, [isPortalAccessRequested, portalToken, referenceCode, teamSession?.access_token]);
+  }, [isPortalAccessRequested, portalToken, referenceCode, requestedStay, selectedStay, teamSession?.access_token]);
 
   const handlePortalAccessSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -122,6 +113,7 @@ export function ClientPortalSection({
       `/portal?ref=${encodeURIComponent(normalizedReference)}`
     );
     setPortalData(null);
+    setSelectedStay('');
     setReferenceCode(normalizedReference);
     setIsPortalAccessRequested(true);
   };
@@ -154,17 +146,6 @@ export function ClientPortalSection({
     } catch (error) {
       setTeamError(error instanceof Error ? error.message : 'Team sign-out failed.');
     }
-  };
-
-  const handleAddUpdate = (newUpdate: PortalDailyUpdate) => {
-    setUpdates((prev) => [newUpdate, ...prev]);
-  };
-
-  const handleAddIncidental = (expense: IncidentalExpenseItem) => {
-    setBilling((prev) => ({
-      ...prev,
-      incidentals: [...prev.incidentals, expense],
-    }));
   };
 
   if (!portalData) {
@@ -289,6 +270,24 @@ export function ClientPortalSection({
     );
   }
 
+  const { booking, session } = portalData;
+  const handleAddUpdate = (newUpdate: PortalDailyUpdate) => {
+    setPortalData((current) => current?.session.referenceCode === session.referenceCode
+      ? { ...current, session: { ...current.session, updates: [newUpdate, ...current.session.updates] } }
+      : current);
+  };
+  const handleAddIncidental = (expense: IncidentalExpenseItem) => {
+    setPortalData((current) => current?.session.referenceCode === session.referenceCode
+      ? {
+          ...current,
+          session: {
+            ...current.session,
+            billing: { ...current.session.billing, incidentals: [...current.session.billing.incidentals, expense] },
+          },
+        }
+      : current);
+  };
+
   return (
     <section
       id="portal"
@@ -374,24 +373,53 @@ export function ClientPortalSection({
           </div>
         </div>
 
-        {/* Active Tab View */}
+        {booking && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 py-5 border-b border-white/10 text-sm">
+            <p>
+              Booking <span className="font-mono">{booking.referenceCode}</span>
+              {' · '}
+              {formatZar(booking.totalZar)}
+            </p>
+            {activeTab === 'live-stay' ? (
+              <label className="flex flex-wrap items-center gap-2">
+                Stay dates
+                <select
+                  className="px-3 py-2 bg-[#1A1A1A] border border-white/20 rounded-sm"
+                  value={requestedStay}
+                  onChange={(event) => setSelectedStay(event.target.value)}
+                >
+                  {booking.stays.map((stay) => (
+                    <option key={stay.referenceCode} value={stay.referenceCode}>{stay.datesLabel}</option>
+                  ))}
+                </select>
+              </label>
+            ) : <p>One onboarding form for all {booking.stays.length} stays.</p>}
+          </div>
+        )}
+
         {activeTab === 'onboarding' ? (
           <OnboardingFormTab
             dossier={dossier}
-            referenceCode={portalData.session.referenceCode}
+            referenceCode={booking?.referenceCode || session.referenceCode}
             portalToken={portalToken || undefined}
             teamAccessToken={teamSession?.access_token}
             onSaveDossier={setDossier}
             onSwitchToLiveStay={() => setActiveTab('live-stay')}
           />
+        ) : portalError ? (
+          <p className="py-6 text-sm text-red-300" role="alert">{portalError}</p>
+        ) : isLoadingPortal || session.referenceCode !== requestedStay ? (
+          <p className="py-6 text-sm" role="status">Loading stay…</p>
         ) : (
           <LiveStayUpdatesTab
-            referenceCode={portalData.session.referenceCode}
-            datesLabel={portalData.session.datesLabel}
-            stayStatus={portalData.session.status}
+            key={session.referenceCode}
+            referenceCode={session.referenceCode}
+            isGroupedStay={Boolean(booking)}
+            datesLabel={session.datesLabel}
+            stayStatus={session.status}
             dossier={dossier}
-            updates={updates}
-            billing={billing}
+            updates={session.updates}
+            billing={session.billing}
             teamAccessToken={teamSession?.access_token}
             portalToken={portalToken || undefined}
             onAddUpdate={handleAddUpdate}

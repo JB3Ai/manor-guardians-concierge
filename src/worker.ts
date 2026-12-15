@@ -278,13 +278,22 @@ async function isAdmin(request: Request, env: Env): Promise<boolean> {
 async function authorizeStay(
   request: Request,
   env: Env,
-  stay: Pick<StayRow, 'portal_token_hash'>
-): Promise<void> {
-  if (await isAdmin(request, env)) return;
+  stay: Pick<StayRow, 'id' | 'portal_token_hash'>
+): Promise<string> {
+  const booking = await env.manor_guardians_db.prepare(
+    `SELECT anchor.id, anchor.portal_token_hash
+       FROM booking_stays AS member
+       JOIN stays AS selected ON selected.id = member.stay_id
+       JOIN stays AS anchor ON anchor.id = member.booking_id AND anchor.client_id = selected.client_id
+      WHERE member.stay_id = ?`
+  ).bind(stay.id).first<Pick<StayRow, 'id' | 'portal_token_hash'>>();
+  const credential = booking || stay;
+  if (await isAdmin(request, env)) return credential.id;
   const token = request.headers.get('x-portal-token') || '';
-  if (!(await tokenMatches(token, stay.portal_token_hash))) {
+  if (!(await tokenMatches(token, credential.portal_token_hash))) {
     return fail(401, 'A valid client portal token or team administrator session is required.');
   }
+  return credential.id;
 }
 
 async function authorizeStayId(
@@ -666,16 +675,16 @@ async function getPortal(request: Request, env: Env, quoteRef: string): Promise<
     .bind(quoteRef)
     .first<StayRow>();
   if (!stay) return fail(404, 'No residence file was found for that booking reference.');
-  await authorizeStay(request, env, stay);
+  const bookingId = await authorizeStay(request, env, stay);
 
-  const [client, dossierRow, updatesResult, incidentalsResult, paymentsResult] = await Promise.all([
+  const [client, dossierRow, updatesResult, incidentalsResult, paymentsResult, bookingResult] = await Promise.all([
     env.manor_guardians_db.prepare(
       'SELECT full_name, suburb, estate_address FROM clients WHERE id = ?'
     )
       .bind(stay.client_id)
       .first<{ full_name: string; suburb: string | null; estate_address: string | null }>(),
     env.manor_guardians_db.prepare('SELECT * FROM onboarding_dossiers WHERE stay_id = ?')
-      .bind(stay.id)
+      .bind(bookingId)
       .first<Record<string, unknown>>(),
     env.manor_guardians_db.prepare('SELECT * FROM daily_updates WHERE stay_id = ? ORDER BY created_at DESC')
       .bind(stay.id)
@@ -686,6 +695,12 @@ async function getPortal(request: Request, env: Env, quoteRef: string): Promise<
     env.manor_guardians_db.prepare('SELECT amount_zar, payment_type, status FROM payment_events WHERE stay_id = ?')
       .bind(stay.id)
       .all<{ amount_zar: number; payment_type: string; status: string }>(),
+    env.manor_guardians_db.prepare(
+      `SELECT stays.id, quote_ref, start_date, end_date, total_zar
+         FROM booking_stays JOIN stays ON stays.id = booking_stays.stay_id
+        WHERE booking_id = ? AND client_id = ?
+        ORDER BY start_date, quote_ref`
+    ).bind(bookingId, stay.client_id).all<Pick<StayRow, 'id' | 'quote_ref' | 'start_date' | 'end_date' | 'total_zar'>>(),
   ]);
   if (!client) return fail(404, 'The residence file does not have a client record.');
 
@@ -753,6 +768,18 @@ async function getPortal(request: Request, env: Env, quoteRef: string): Promise<
       billing,
     },
   };
+  const bookingStays = bookingResult.results;
+  const anchor = bookingStays.find(({ id }) => id === bookingId);
+  if (anchor && bookingStays.length > 1) {
+    data.booking = {
+      referenceCode: anchor.quote_ref,
+      totalZar: bookingStays.reduce((total, item) => total + Number(item.total_zar), 0),
+      stays: bookingStays.map((item) => ({
+        referenceCode: item.quote_ref,
+        datesLabel: `${formatDate(item.start_date)} to ${formatDate(item.end_date)}`,
+      })),
+    };
+  }
   return json(data);
 }
 
@@ -767,7 +794,7 @@ async function saveOnboarding(
     .bind(quoteRef)
     .first<Pick<StayRow, 'id' | 'portal_token_hash'>>();
   if (!stay) return fail(404, 'No residence file was found for that booking reference.');
-  await authorizeStay(request, env, stay);
+  const bookingId = await authorizeStay(request, env, stay);
   const input = await readJson(request);
   if (!Array.isArray(input.pets) || input.pets.length > 30) {
     return fail(400, 'Pet profiles must be an array of up to 30 pets.');
@@ -808,7 +835,7 @@ async function saveOnboarding(
   )
     .bind(
       dossierId,
-      stay.id,
+      bookingId,
       requiredString(input.residenceNameAndAddress, 'Residence name and address', 300),
       requiredString(input.gateAccessProcedure, 'Gate access procedure'),
       requiredString(input.armedResponseCompanyAndPassword, 'Armed response company and password'),
@@ -825,7 +852,7 @@ async function saveOnboarding(
   const saved = await env.manor_guardians_db.prepare(
     'SELECT id, updated_at FROM onboarding_dossiers WHERE stay_id = ?'
   )
-    .bind(stay.id)
+    .bind(bookingId)
     .first<{ id: string; updated_at: string }>();
   if (!saved) return fail(500, 'The onboarding dossier could not be saved.');
   return json({

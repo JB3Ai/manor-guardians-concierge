@@ -43,6 +43,9 @@ interface QuoteBookingSectionProps {
   startDateInputRef?: RefObject<HTMLInputElement | null>;
 }
 
+type FormField = 'startDate' | 'endDate' | 'pets' | 'fullName' | 'whatsapp' | 'email';
+type FormErrors = Partial<Record<FormField, string>>;
+
 const INITIAL_CONTACT: ClientContactDetails = {
   fullName: '',
   suburbOrResidence: PRETORIA_SUBURBS[0],
@@ -256,10 +259,11 @@ export function QuoteBookingSection({
   startDateInputRef,
 }: QuoteBookingSectionProps) {
   const [contact, setContact] = useState<ClientContactDetails>(INITIAL_CONTACT);
-  const [formErrors, setFormErrors] = useState<string[]>([]);
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
+  const [submissionError, setSubmissionError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalResult, setModalResult] = useState<ConsultationRequestResult | null>(null);
-  const ownerNameInputRef = useRef<HTMLInputElement>(null);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (selectedSuburb) {
@@ -298,42 +302,64 @@ export function QuoteBookingSection({
   };
 
   const validateAndRequestConsultation = async () => {
-    const errors: string[] = [];
+    const errors: FormErrors = {};
 
-    if (breakdown.totalDays <= 0) {
-      errors.push('Please select an End Date after your Start Date.');
+    if (!quoteInput.checkInDate) {
+      errors.startDate = 'Please select a Start Date.';
+    }
+    if (!quoteInput.checkOutDate) {
+      errors.endDate = 'Please select an End Date.';
+    } else if (quoteInput.checkInDate && breakdown.totalDays <= 0) {
+      errors.endDate = 'Please select an End Date after your Start Date.';
+    }
+    if (!Number.isInteger(quoteInput.petCount) || quoteInput.petCount < 1) {
+      errors.pets = 'Please enter at least one pet in residence.';
     }
     if (contact.fullName.trim().length < 2) {
-      errors.push('Please enter your Full Name under Residence Contact Details.');
+      errors.fullName = 'Please enter your Full Name.';
     }
     if (!contact.whatsappPhone.trim() || contact.whatsappPhone.replace(/\D/g, '').length < 9) {
-      errors.push('Please enter a valid South African WhatsApp number (at least 9 digits).');
+      errors.whatsapp = 'Please enter a valid South African WhatsApp number (at least 9 digits).';
     }
     if (!contact.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim())) {
-      errors.push('Please enter a valid Email Address for your quote & consultation summary.');
+      errors.email = 'Please enter a valid Email Address for your quote and consultation summary.';
     }
 
-    if (errors.length > 0) {
+    if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
-      if (contact.fullName.trim().length < 2) {
-        ownerNameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        ownerNameInputRef.current?.focus();
-      }
+      setSubmissionError('');
       return;
     }
 
-    setFormErrors([]);
+    setFormErrors({});
+    setSubmissionError('');
     setIsSubmitting(true);
     try {
       const result = await requestFreeConsultation(quoteInput, contact);
       setModalResult(result);
     } catch (error) {
-      setFormErrors([
-        error instanceof Error ? error.message : 'The consultation request could not be saved.',
-      ]);
+      setSubmissionError(
+        error instanceof Error ? error.message : 'The consultation request could not be saved.'
+      );
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  useEffect(() => {
+    if (Object.keys(formErrors).length > 0 || submissionError) {
+      errorSummaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      errorSummaryRef.current?.focus({ preventScroll: true });
+    }
+  }, [formErrors, submissionError]);
+
+  const clearFieldError = (field: FormField) => {
+    setFormErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   };
 
   const handleFormSubmit = async (e: FormEvent) => {
@@ -478,8 +504,20 @@ export function QuoteBookingSection({
                     id="check-in-date"
                     type="date"
                     value={quoteInput.checkInDate}
-                    onChange={(e) => updateField('checkInDate', e.target.value)}
-                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#121212]/20 rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059]"
+                    aria-invalid={Boolean(formErrors.startDate)}
+                    aria-describedby={
+                      formErrors.startDate ? 'consultation-error-summary' : undefined
+                    }
+                    onChange={(e) => {
+                      updateField('checkInDate', e.target.value);
+                      clearFieldError('startDate');
+                      clearFieldError('endDate');
+                    }}
+                    className={`w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059] ${
+                      formErrors.startDate
+                        ? 'border-[#B91C1C] ring-2 ring-[#B91C1C]/20'
+                        : 'border-[#121212]/20'
+                    }`}
                   />
                 </div>
 
@@ -495,8 +533,17 @@ export function QuoteBookingSection({
                     type="date"
                     value={quoteInput.checkOutDate}
                     min={quoteInput.checkInDate}
-                    onChange={(e) => updateField('checkOutDate', e.target.value)}
-                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#121212]/20 rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059]"
+                    aria-invalid={Boolean(formErrors.endDate)}
+                    aria-describedby={formErrors.endDate ? 'consultation-error-summary' : undefined}
+                    onChange={(e) => {
+                      updateField('checkOutDate', e.target.value);
+                      clearFieldError('endDate');
+                    }}
+                    className={`w-full min-h-[46px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059] ${
+                      formErrors.endDate
+                        ? 'border-[#B91C1C] ring-2 ring-[#B91C1C]/20'
+                        : 'border-[#121212]/20'
+                    }`}
                   />
                 </div>
               </div>
@@ -531,48 +578,67 @@ export function QuoteBookingSection({
                 02. Core Residence Care &amp; Add-Ons
               </h3>
 
-              <div
-                role="radiogroup"
-                aria-label="Base service tier"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6"
-              >
-                {BASE_TIERS.map((tier) => {
-                  const isSelected = quoteInput.baseTier === tier.id;
-                  return (
-                    <button
-                      key={tier.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      onClick={() => updateField('baseTier', tier.id)}
-                      className={`text-left p-4 rounded-sm border transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
-                        isSelected
-                          ? 'bg-[#121212] text-[#FAF9F6] border-[#C5A059]'
-                          : 'bg-[#FAF9F6] text-[#121212] border-[#121212]/15 hover:border-[#C5A059]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-display text-xl font-medium leading-tight">
-                          {tier.title}
-                        </span>
-                        <span
-                          className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
-                            isSelected ? 'text-[#C5A059]' : 'text-[#8A6A2B]'
-                          }`}
-                        >
-                          {tier.rateLabel}
-                        </span>
-                      </div>
-                      <p
-                        className={`text-xs leading-relaxed ${
-                          isSelected ? 'text-[#FAF9F6]/75' : 'text-[#121212]/70'
+              <div className="mb-6">
+                <p
+                  id="care-style-label"
+                  className="text-sm font-semibold text-[#121212] mb-2"
+                >
+                  Select Care Style
+                </p>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="care-style-label"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                >
+                  {BASE_TIERS.map((tier) => {
+                    const isSelected = quoteInput.baseTier === tier.id;
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => updateField('baseTier', tier.id)}
+                        className={`text-left p-4 rounded-sm border-2 transition-colors cursor-pointer flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059] ${
+                          isSelected
+                            ? 'bg-[#FAF5EB] text-[#121212] border-[#8A6A2B]'
+                            : 'bg-[#FAF9F6] text-[#121212] border-[#121212]/20 hover:border-[#8A6A2B] hover:bg-[#FAF5EB]/60'
                         }`}
                       >
-                        {tier.description}
-                      </p>
-                    </button>
-                  );
-                })}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-3">
+                            <span
+                              className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                isSelected
+                                  ? 'border-[#8A6A2B] bg-[#8A6A2B] text-white'
+                                  : 'border-[#121212]/40 text-transparent'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                            </span>
+                            <span className="font-display text-xl font-medium leading-tight">
+                              {tier.title}
+                            </span>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="block text-xs font-semibold tabular-nums text-[#8A6A2B] whitespace-nowrap">
+                              {tier.rateLabel}
+                            </span>
+                            {isSelected && (
+                              <span className="block mt-1 text-[10px] font-bold uppercase tracking-wide text-[#8A6A2B]">
+                                Selected
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-xs leading-relaxed text-[#121212]/70 pl-8">
+                          {tier.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="space-y-3">
@@ -677,10 +743,17 @@ export function QuoteBookingSection({
                       min={0}
                       max={15}
                       value={quoteInput.petCount}
-                      onChange={(e) =>
-                        updateField('petCount', Math.max(0, Number(e.target.value) || 0))
-                      }
-                      className="w-full min-h-[44px] px-3 py-2 text-sm bg-[#FAF9F6] border border-[#121212]/20 rounded-sm text-[#121212] tabular-nums focus:outline-none focus:border-[#C5A059]"
+                      aria-invalid={Boolean(formErrors.pets)}
+                      aria-describedby={formErrors.pets ? 'consultation-error-summary' : undefined}
+                      onChange={(e) => {
+                        updateField('petCount', Math.max(0, Number(e.target.value) || 0));
+                        clearFieldError('pets');
+                      }}
+                      className={`w-full min-h-[44px] px-3 py-2 text-sm bg-[#FAF9F6] border rounded-sm text-[#121212] tabular-nums focus:outline-none focus:border-[#C5A059] ${
+                        formErrors.pets
+                          ? 'border-[#B91C1C] ring-2 ring-[#B91C1C]/20'
+                          : 'border-[#121212]/20'
+                      }`}
                     />
                   </div>
 
@@ -772,9 +845,15 @@ export function QuoteBookingSection({
                   session, before any dates are locked or invoiced.
                 </p>
 
+                <p
+                  id="vetting-preference-label"
+                  className="text-sm font-semibold text-[#121212] mb-2"
+                >
+                  Select Vetting Preference
+                </p>
                 <div
                   role="radiogroup"
-                  aria-label="Preferred consultation format"
+                  aria-labelledby="vetting-preference-label"
                   className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5"
                 >
                   {(
@@ -802,27 +881,36 @@ export function QuoteBookingSection({
                         role="radio"
                         aria-checked={active}
                         onClick={() => updateField('consultationPreference', opt.id)}
-                        className={`text-left p-3.5 rounded-sm border transition-colors cursor-pointer flex items-start gap-3 ${
+                        className={`text-left p-3.5 rounded-sm border-2 transition-colors cursor-pointer flex items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059] ${
                           active
-                            ? 'bg-[#121212] text-[#FAF9F6] border-[#C5A059]'
-                            : 'bg-[#FAF9F6] text-[#121212] border-[#121212]/15 hover:border-[#C5A059]'
+                            ? 'bg-[#FAF5EB] text-[#121212] border-[#8A6A2B]'
+                            : 'bg-[#FAF9F6] text-[#121212] border-[#121212]/20 hover:border-[#8A6A2B] hover:bg-[#FAF5EB]/60'
                         }`}
                       >
-                        <Icon
-                          className={`w-4 h-4 mt-0.5 shrink-0 ${
-                            active ? 'text-[#C5A059]' : 'text-[#8A6A2B]'
+                        <span
+                          className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            active
+                              ? 'border-[#8A6A2B] bg-[#8A6A2B] text-white'
+                              : 'border-[#121212]/40 text-transparent'
                           }`}
                           aria-hidden="true"
+                        >
+                          {active && <Check className="w-3 h-3 stroke-[3]" />}
+                        </span>
+                        <Icon
+                          className="w-4 h-4 mt-0.5 shrink-0 text-[#8A6A2B]"
+                          aria-hidden="true"
                         />
-                        <div>
-                          <span className="block text-xs sm:text-sm font-semibold">
+                        <div className="flex-1">
+                          <span className="flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold">
                             {opt.title}
+                            {active && (
+                              <span className="text-[10px] font-bold uppercase tracking-wide text-[#8A6A2B]">
+                                Selected
+                              </span>
+                            )}
                           </span>
-                          <span
-                            className={`block text-[11px] mt-0.5 ${
-                              active ? 'text-[#FAF9F6]/70' : 'text-[#121212]/65'
-                            }`}
-                          >
+                          <span className="block text-[11px] mt-0.5 text-[#121212]/65">
                             {opt.desc}
                           </span>
                         </div>
@@ -841,14 +929,24 @@ export function QuoteBookingSection({
                     Full Name *
                   </label>
                   <input
-                    ref={ownerNameInputRef}
                     id="owner-name"
                     type="text"
                     required
                     placeholder="e.g. Dr. Johan Pretorius"
                     value={contact.fullName}
-                    onChange={(e) => setContact({ ...contact, fullName: e.target.value })}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#121212]/20 rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059]"
+                    aria-invalid={Boolean(formErrors.fullName)}
+                    aria-describedby={
+                      formErrors.fullName ? 'consultation-error-summary' : undefined
+                    }
+                    onChange={(e) => {
+                      setContact({ ...contact, fullName: e.target.value });
+                      clearFieldError('fullName');
+                    }}
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059] ${
+                      formErrors.fullName
+                        ? 'border-[#B91C1C] ring-2 ring-[#B91C1C]/20'
+                        : 'border-[#121212]/20'
+                    }`}
                   />
                 </div>
 
@@ -889,8 +987,19 @@ export function QuoteBookingSection({
                     required
                     placeholder="+27 82 000 0000"
                     value={contact.whatsappPhone}
-                    onChange={(e) => setContact({ ...contact, whatsappPhone: e.target.value })}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#121212]/20 rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059]"
+                    aria-invalid={Boolean(formErrors.whatsapp)}
+                    aria-describedby={
+                      formErrors.whatsapp ? 'consultation-error-summary' : undefined
+                    }
+                    onChange={(e) => {
+                      setContact({ ...contact, whatsappPhone: e.target.value });
+                      clearFieldError('whatsapp');
+                    }}
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059] ${
+                      formErrors.whatsapp
+                        ? 'border-[#B91C1C] ring-2 ring-[#B91C1C]/20'
+                        : 'border-[#121212]/20'
+                    }`}
                   />
                 </div>
 
@@ -907,29 +1016,22 @@ export function QuoteBookingSection({
                     required
                     placeholder="name@domain.co.za"
                     value={contact.email}
-                    onChange={(e) => setContact({ ...contact, email: e.target.value })}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#121212]/20 rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059]"
+                    aria-invalid={Boolean(formErrors.email)}
+                    aria-describedby={formErrors.email ? 'consultation-error-summary' : undefined}
+                    onChange={(e) => {
+                      setContact({ ...contact, email: e.target.value });
+                      clearFieldError('email');
+                    }}
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#FAF9F6] border rounded-sm text-[#121212] focus:outline-none focus:border-[#C5A059] ${
+                      formErrors.email
+                        ? 'border-[#B91C1C] ring-2 ring-[#B91C1C]/20'
+                        : 'border-[#121212]/20'
+                    }`}
                   />
                 </div>
               </div>
             </div>
 
-            {formErrors.length > 0 && (
-              <div
-                role="alert"
-                className="p-4 bg-[#FFF5F5] border border-[#B91C1C]/30 rounded-sm text-sm text-[#991B1B] space-y-1"
-              >
-                <div className="flex items-center gap-2 font-semibold">
-                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Before submitting your consultation request:</span>
-                </div>
-                <ul className="list-disc pl-5 text-xs sm:text-sm space-y-0.5">
-                  {formErrors.map((err) => (
-                    <li key={err}>{err}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </form>
 
           {/* Right Column: Live Itemized Quote & Pro-Forma Estimate Card (Print-Ready) */}
@@ -1123,6 +1225,33 @@ export function QuoteBookingSection({
 
             {/* Action Buttons (hidden in PDF print) */}
             <div className="no-print mt-6 pt-5 border-t border-white/10 space-y-3">
+              {(Object.keys(formErrors).length > 0 || submissionError) && (
+                <div
+                  ref={errorSummaryRef}
+                  id="consultation-error-summary"
+                  role="alert"
+                  tabIndex={-1}
+                  className="p-4 bg-[#FFF5F5] border border-[#B91C1C]/40 rounded-sm text-sm text-[#991B1B] space-y-1 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
+                >
+                  <div className="flex items-center gap-2 font-semibold">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {submissionError
+                        ? 'Your request could not be submitted:'
+                        : 'Please correct the following before submitting:'}
+                    </span>
+                  </div>
+                  {submissionError ? (
+                    <p className="text-xs sm:text-sm">{submissionError}</p>
+                  ) : (
+                    <ul className="list-disc pl-5 text-xs sm:text-sm space-y-0.5">
+                      {Object.values(formErrors).map((error) => (
+                        <li key={error}>{error}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={validateAndRequestConsultation}

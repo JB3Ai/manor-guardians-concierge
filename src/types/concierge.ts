@@ -181,4 +181,9 @@ export interface ResidencePortalSession {
 export interface ResidencePortalData {
   session: ResidencePortalSession;
   dossier: ResidenceOnboardingDossier;
+  booking?: {
+    referenceCode: string;
+    totalZar: number;
+    stays: { referenceCode: string; datesLabel: string }[];
+  };
 }

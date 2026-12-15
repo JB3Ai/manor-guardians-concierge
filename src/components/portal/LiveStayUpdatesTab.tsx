@@ -29,6 +29,7 @@ import { ResilientImage } from '../ResilientImage';
 
 interface LiveStayUpdatesTabProps {
   referenceCode: string;
+  isGroupedStay?: boolean;
   datesLabel: string;
   stayStatus?: string;
   dossier: ResidenceOnboardingDossier;
@@ -50,6 +51,7 @@ const UPDATE_SLOT_PRESETS = [
 
 export function LiveStayUpdatesTab({
   referenceCode,
+  isGroupedStay = false,
   datesLabel,
   stayStatus,
   dossier,
@@ -307,8 +309,7 @@ export function LiveStayUpdatesTab({
       <div className="bg-[#1A1A1A] border border-white/10 rounded-sm p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#C5A059]">
-            <span className="font-mono">{referenceCode}</span>
-            <span aria-hidden="true">·</span>
+            {!isGroupedStay && <span className="font-mono">{referenceCode} ·</span>}
             <span>{datesLabel}</span>
           </div>
           <h3 className="font-display text-2xl sm:text-3xl font-medium text-[#FAF9F6]">
@@ -317,26 +318,28 @@ export function LiveStayUpdatesTab({
           <p className="text-xs sm:text-sm text-[#FAF9F6]/70">{petSummaryText}</p>
         </div>
 
-        <div
-          role="group"
-          aria-label="Portal perspective switch"
-          className="inline-flex items-center gap-1 p-1 bg-[#121212] border border-white/15 rounded-sm self-start lg:self-center"
-        >
-          <button
-            type="button"
-            onClick={() => setRoleMode('client')}
-            className={`px-4 py-2 min-h-[40px] text-xs sm:text-sm font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              roleMode === 'client'
-                ? 'bg-[#FAF9F6] text-[#121212] font-semibold'
-                : 'text-[#FAF9F6]/75 hover:text-[#FAF9F6]'
-            }`}
+        {teamAccessToken && (
+          <div
+            role="group"
+            aria-label="Portal view"
+            className="inline-flex items-center gap-1 p-1 bg-[#121212] border border-white/15 rounded-sm self-start lg:self-center"
           >
-            Client View
-          </button>
-          {teamAccessToken && (
             <button
               type="button"
-              onClick={() => setRoleMode(roleMode === 'team' ? 'client' : 'team')}
+              aria-pressed={!isTeamView}
+              onClick={() => setRoleMode('client')}
+              className={`px-4 py-2 min-h-[40px] text-xs sm:text-sm font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                !isTeamView
+                  ? 'bg-[#FAF9F6] text-[#121212] font-semibold'
+                  : 'text-[#FAF9F6]/75 hover:text-[#FAF9F6]'
+              }`}
+            >
+              Client View
+            </button>
+            <button
+              type="button"
+              aria-pressed={isTeamView}
+              onClick={() => setRoleMode('team')}
               className={`inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] text-xs sm:text-sm font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 roleMode === 'team'
                   ? 'bg-[#C5A059] text-[#121212] font-semibold'
@@ -344,10 +347,10 @@ export function LiveStayUpdatesTab({
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{roleMode === 'team' ? 'Client View' : 'Team Admin View'}</span>
+              <span>Team Admin View</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Main Two-Column Grid */}
@@ -620,11 +623,12 @@ export function LiveStayUpdatesTab({
               Stay Accounting
             </p>
             <h4 className="font-display text-2xl sm:text-3xl font-medium text-[#FAF9F6]">
-              Incidentals &amp; Final Bill
+              {isGroupedStay ? 'Stay Charges & Incidentals' : 'Incidentals & Final Bill'}
             </h4>
             <p className="text-xs text-[#FAF9F6]/65 mt-1">
-              Transparent ZAR ledger combining your remaining 50% balance and verified
-              out-of-pocket concierge receipts.
+              {isGroupedStay
+                ? 'Charges and receipts for the selected dates.'
+                : 'Your remaining balance and verified concierge receipts.'}
             </p>
           </div>
 
@@ -640,9 +644,9 @@ export function LiveStayUpdatesTab({
                 <tr>
                   <td className="py-3 pr-3">
                     <div className="text-[#FAF9F6]">Total Confirmed Care Tariff</div>
-                    <div className="text-[11px] text-[#FAF9F6]/55">
-                      Ref {billing.referenceCode}
-                    </div>
+                    {!isGroupedStay && (
+                      <div className="text-[11px] text-[#FAF9F6]/55">Ref {billing.referenceCode}</div>
+                    )}
                   </td>
                   <td className="py-3 text-right text-[#FAF9F6]">
                     {formatZar(billing.totalBookingQuotedZar)}
@@ -651,7 +655,7 @@ export function LiveStayUpdatesTab({
 
                 <tr>
                   <td className="py-3 pr-3">
-                    <div className="text-[#C5A059]">Initial 50% Deposit Paid</div>
+                    <div className="text-[#C5A059]">Deposit Paid</div>
                     <div className="text-[11px] text-[#FAF9F6]/55">Settled after vetting</div>
                   </td>
                   <td className="py-3 text-right text-[#C5A059]">
@@ -661,8 +665,10 @@ export function LiveStayUpdatesTab({
 
                 <tr>
                   <td className="py-3 pr-3">
-                    <div className="text-[#FAF9F6]">Remaining 50% Stay Balance</div>
-                    <div className="text-[11px] text-[#FAF9F6]/55">Due on stay completion</div>
+                    <div className="text-[#FAF9F6]">Remaining Stay Balance</div>
+                    {!isGroupedStay && (
+                      <div className="text-[11px] text-[#FAF9F6]/55">Due on stay completion</div>
+                    )}
                   </td>
                   <td className="py-3 text-right font-medium text-[#FAF9F6]">
                     {formatZar(billing.remainingStayBalanceZar)}
