@@ -2,7 +2,7 @@ export const PRICING_RATES = {
   vipDailyRateZar: 945,
   dailyDropInRateZar: 455,
   peakFestiveSurchargeRate: 0.25,
-  airportTransferTripZar: 315,
+  airportTransferTripZar: 450,
   dayTripPerTrip: 840,
   conciergeDrivingHourlyZar: 175,
   conciergeDrivingPerKmZar: 5.60,
