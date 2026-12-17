@@ -5,6 +5,20 @@ export interface TeamAdminSession {
   expires_at: number;
 }
 
+export interface AdminBookingOption {
+  clientName: string;
+  referenceCode: string;
+  startDate: string;
+  endDate: string;
+}
+
+export async function fetchAdminBookings(teamAccessToken: string): Promise<AdminBookingOption[]> {
+  const { bookings } = await apiRequest<{ bookings: AdminBookingOption[] }>('/api/admin/bookings', {
+    teamAccessToken,
+  });
+  return bookings;
+}
+
 const SESSION_STORAGE_KEY = 'manor-guardians:team-admin-session';
 
 export async function signInTeamAdmin(password: string): Promise<TeamAdminSession> {

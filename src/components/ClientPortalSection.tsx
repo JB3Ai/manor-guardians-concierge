@@ -11,11 +11,14 @@ import {
 } from '../types/concierge';
 import { fetchClientPortalSession, formatZar } from '../services/conciergeApi';
 import {
+  type AdminBookingOption,
   TeamAdminSession,
+  fetchAdminBookings,
   getTeamAdminSession,
   signInTeamAdmin,
   signOutTeamAdmin,
 } from '../services/adminAuth';
+import { ApiRequestError } from '../services/httpApi';
 import { LiveStayUpdatesTab } from './portal/LiveStayUpdatesTab';
 import { OnboardingFormTab } from './portal/OnboardingFormTab';
 
@@ -44,8 +47,13 @@ export function ClientPortalSection({
   const [portalError, setPortalError] = useState('');
   const [teamSession, setTeamSession] = useState<TeamAdminSession | null>(null);
   const [teamPassword, setTeamPassword] = useState('');
+  const [manualAdminReference, setManualAdminReference] = useState(initialReferenceCode);
   const [teamError, setTeamError] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [adminBookings, setAdminBookings] = useState<AdminBookingOption[]>([]);
+  const [adminBookingsStatus, setAdminBookingsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
+  const [portalAttempt, setPortalAttempt] = useState(0);
   const [dossier, setDossier] = useState<ResidenceOnboardingDossier>(DEFAULT_ONBOARDING_DOSSIER);
   const requestedStay = (selectedStay || referenceCode).trim().toUpperCase();
 
@@ -55,19 +63,51 @@ export function ClientPortalSection({
 
   useEffect(() => {
     if (initialReferenceCode) setReferenceCode(initialReferenceCode);
-    if (initialPortalToken) setPortalToken(initialPortalToken);
-    if (initialReferenceCode && (initialPortalToken || teamSession)) {
+    if (initialReferenceCode && initialPortalToken) {
+      setPortalToken(initialPortalToken);
+      setSelectedStay('');
       setIsPortalAccessRequested(true);
     }
-  }, [initialReferenceCode, initialPortalToken, teamSession]);
+  }, [initialReferenceCode, initialPortalToken]);
 
   useEffect(() => {
     setTeamSession(getTeamAdminSession());
   }, []);
 
   useEffect(() => {
+    if (!teamSession) return;
+    let active = true;
+    function expireSession() {
+      signOutTeamAdmin();
+      setTeamSession(null);
+      setAdminBookings([]);
+      setPortalData(null);
+      setTeamError('Your admin session ended. Sign in again to access the client list.');
+    }
+    const timeout = window.setTimeout(expireSession, Math.max(0, teamSession.expires_at * 1000 - Date.now()));
+    setAdminBookingsStatus('loading');
+    void fetchAdminBookings(teamSession.access_token)
+      .then((bookings) => {
+        if (!active) return;
+        setAdminBookings(bookings);
+        setAdminBookingsStatus('ready');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setAdminBookings([]);
+        if (error instanceof ApiRequestError && error.status === 401) expireSession();
+        else setAdminBookingsStatus('error');
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [teamSession, directoryAttempt]);
+
+  useEffect(() => {
     if (!isPortalAccessRequested || !referenceCode.trim() || (!portalToken && !teamSession)) {
       setPortalData(null);
+      setIsLoadingPortal(false);
       return;
     }
     let active = true;
@@ -96,7 +136,7 @@ export function ClientPortalSection({
     return () => {
       active = false;
     };
-  }, [isPortalAccessRequested, portalToken, referenceCode, requestedStay, selectedStay, teamSession?.access_token]);
+  }, [isPortalAccessRequested, portalToken, referenceCode, requestedStay, selectedStay, teamSession?.access_token, portalAttempt]);
 
   const handlePortalAccessSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -116,6 +156,7 @@ export function ClientPortalSection({
     setSelectedStay('');
     setReferenceCode(normalizedReference);
     setIsPortalAccessRequested(true);
+    setPortalAttempt((attempt) => attempt + 1);
   };
 
   const handleTeamLogin = async (event: FormEvent) => {
@@ -125,6 +166,7 @@ export function ClientPortalSection({
     try {
       const session = await signInTeamAdmin(teamPassword);
       setTeamSession(session);
+      setAdminBookingsStatus('loading');
       setTeamPassword('');
       setIsPortalAccessRequested(Boolean(referenceCode.trim()));
     } catch (error) {
@@ -139,14 +181,54 @@ export function ClientPortalSection({
     try {
       await signOutTeamAdmin();
       setTeamSession(null);
+      setAdminBookings([]);
       if (!portalToken) {
         setPortalData(null);
         setIsPortalAccessRequested(false);
+        setReferenceCode('');
+        setSelectedStay('');
       }
     } catch (error) {
       setTeamError(error instanceof Error ? error.message : 'Team sign-out failed.');
     }
   };
+
+  const selectAdminBooking = (nextReference: string) => {
+    if (!nextReference || !teamSession) return;
+    setPortalToken('');
+    setPortalData(null);
+    setPortalError('');
+    setSelectedStay('');
+    setReferenceCode(nextReference);
+    setIsPortalAccessRequested(true);
+    setPortalAttempt((attempt) => attempt + 1);
+  };
+
+  const clientPicker = teamSession && (
+    <div className="space-y-2">
+      <label htmlFor="admin-client-booking" className="block text-sm font-semibold">Choose a client</label>
+      <select
+        id="admin-client-booking"
+        className="w-full min-h-[46px] px-3 py-2 bg-[#121212] border border-white/20 rounded-sm text-base"
+        value={adminBookings.some((item) => item.referenceCode === requestedStay) ? requestedStay : ''}
+        disabled={adminBookingsStatus !== 'ready' || !adminBookings.length}
+        onChange={(event) => selectAdminBooking(event.target.value)}
+      >
+        <option value="" disabled>Select a client and stay</option>
+        {adminBookings.map(({ referenceCode: ref, clientName, startDate, endDate }) => (
+          <option key={ref} value={ref}>{clientName} · {startDate} to {endDate} · {ref}</option>
+        ))}
+      </select>
+      {adminBookingsStatus === 'loading' && <p role="status" className="text-sm">Loading clients…</p>}
+      {adminBookingsStatus === 'ready' && !adminBookings.length && <p className="text-sm">No client bookings yet.</p>}
+      {adminBookingsStatus === 'error' && (
+        <p role="alert" className="text-sm text-red-300">
+          Could not load the client list.{' '}
+          <button type="button" className="underline" onClick={() => setDirectoryAttempt((attempt) => attempt + 1)}>Retry</button>
+        </p>
+      )}
+    </div>
+  );
 
   if (!portalData) {
     return (
@@ -169,13 +251,28 @@ export function ClientPortalSection({
               <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#C5A059] mb-2">
                 Secure Client Portal
               </p>
-              <h1 className="font-display text-3xl font-medium">Open your residence file</h1>
+              <h1 className="font-display text-3xl font-medium">{teamSession ? 'Client management' : 'Open your residence file'}</h1>
+              {teamSession ? <p className="text-sm text-[#FAF9F6]/65 mt-2">Choose a client and stay to open their workspace.</p> : (
               <p className="text-sm text-[#FAF9F6]/65 mt-2">
                 Use the private link from your consultation confirmation, or enter your booking
                 reference and access token.
               </p>
+              )}
             </div>
 
+            {clientPicker}
+            {teamSession && (
+              <details className="text-sm text-[#FAF9F6]/75">
+                <summary className="cursor-pointer">Open manually by reference</summary>
+                <form onSubmit={(event) => { event.preventDefault(); selectAdminBooking(manualAdminReference.trim().toUpperCase()); }} className="flex flex-wrap gap-2 mt-3">
+                  <input aria-label="Booking reference" required value={manualAdminReference} onChange={(event) => setManualAdminReference(event.target.value)} className="min-h-[44px] px-3 bg-[#121212] border border-white/20 rounded-sm" />
+                  <button type="submit" disabled={isLoadingPortal} className="min-h-[44px] px-4 bg-[#C5A059] text-[#121212] rounded-sm">Open</button>
+                </form>
+              </details>
+            )}
+            {teamSession && isLoadingPortal && <p role="status" className="text-sm">Loading secure file…</p>}
+            {teamSession && portalError && <p role="alert" className="text-sm text-red-300">{portalError}</p>}
+            {!teamSession && (
             <form onSubmit={handlePortalAccessSubmit} className="space-y-4">
               <div>
                 <label htmlFor="portal-reference" className="block text-xs font-semibold mb-1.5">
@@ -219,6 +316,7 @@ export function ClientPortalSection({
                 {isLoadingPortal ? 'Loading Secure File…' : 'Open Client Portal'}
               </button>
             </form>
+            )}
 
             <div className="border-t border-white/10 pt-6">
               {teamSession ? (
@@ -259,9 +357,6 @@ export function ClientPortalSection({
                     {isSigningIn ? 'Signing in…' : 'Sign in as Team Admin'}
                   </button>
                 </form>
-              )}
-              {!teamSession && teamError && (
-                <p role="alert" className="text-sm text-red-300 mt-3">{teamError}</p>
               )}
             </div>
           </div>
@@ -319,6 +414,7 @@ export function ClientPortalSection({
           )}
         </div>
 
+        {teamSession && <div className="mb-6 max-w-xl">{clientPicker}</div>}
         {/* Header + Two Primary Portal Tabs */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-10 border-b border-white/10">
           <div className="max-w-2xl">
@@ -399,6 +495,7 @@ export function ClientPortalSection({
 
         {activeTab === 'onboarding' ? (
           <OnboardingFormTab
+            key={booking?.referenceCode || session.referenceCode}
             dossier={dossier}
             referenceCode={booking?.referenceCode || session.referenceCode}
             portalToken={portalToken || undefined}

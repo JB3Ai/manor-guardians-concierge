@@ -448,6 +448,17 @@ async function adminLogin(request: Request, env: Env): Promise<Response> {
   return json({ access_token: session.token, expires_at: session.expiresAt });
 }
 
+async function listAdminBookings(request: Request, env: Env): Promise<Response> {
+  await requireAdmin(request, env);
+  const { results } = await env.manor_guardians_db.prepare(
+    `SELECT clients.full_name AS clientName, stays.quote_ref AS referenceCode,
+            stays.start_date AS startDate, stays.end_date AS endDate
+       FROM stays JOIN clients ON clients.id = stays.client_id
+      ORDER BY clients.full_name COLLATE NOCASE, stays.start_date DESC, stays.quote_ref`
+  ).all<{ clientName: string; referenceCode: string; startDate: string; endDate: string }>();
+  return json({ bookings: results });
+}
+
 async function limitConsultationRequests(request: Request, env: Env): Promise<void> {
   const cutoff = new Date(Date.now() - 15 * 60 * 1000)
     .toISOString()
@@ -1308,6 +1319,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   const path = url.pathname;
   if (path === '/api/health' && request.method === 'GET') return json({ status: 'ok' });
   if (path === '/api/admin/login' && request.method === 'POST') return adminLogin(request, env);
+  if (path === '/api/admin/bookings' && request.method === 'GET') return listAdminBookings(request, env);
   if (path === '/api/consultations' && request.method === 'POST') return createConsultation(request, env);
   if (path === '/api/paystack/invoice' && request.method === 'POST') return createInvoice(request, env);
   if (path === '/api/webhooks/paystack' && request.method === 'POST') return paystackWebhook(request, env);
